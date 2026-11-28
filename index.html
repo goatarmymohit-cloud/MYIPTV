@@ -2,93 +2,195 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MYIPTV</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#0b0e14;color:#f5f5f5;
- font-family:Arial,sans-serif
-}
-header{
- padding:20px;background:#151a24;
- border-bottom:1px solid #252b38
-}
-.brand{font-size:24px;font-weight:bold;color:#7c83ff}
-main{padding:18px;max-width:850px;margin:auto}
-.panel{
- background:#151a24;border:1px solid #252b38;
- border-radius:16px;padding:20px;margin-top:18px
-}
-input,button{
- width:100%;padding:14px;border-radius:10px;
- margin-top:12px;font-size:16px
-}
-input{
- background:#0b0e14;color:white;border:1px solid #333b4b
-}
-button{
- border:0;background:#7167ff;color:white;
- font-weight:bold
-}
-video{
- width:100%;background:black;border-radius:12px;
- margin-top:18px;min-height:200px
-}
-.muted{color:#9ba4b5}
+body{margin:0;background:#0b0e14;color:#fff;font-family:Arial}
+header{padding:20px;background:#151a24;border-bottom:1px solid #303747}
+.logo{font-size:25px;font-weight:bold;color:#8585ff}
+main{padding:16px;max-width:1000px;margin:auto}
+.panel{background:#171c27;padding:18px;border-radius:15px;margin-bottom:16px}
+input,button,select{padding:13px;border-radius:9px;border:1px solid #343d50;background:#0e121b;color:white;font-size:14px}
+input{width:100%;margin:8px 0}
+button{background:#7067ff;border:0;cursor:pointer}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{flex:1}
+#player{width:100%;background:#000;border-radius:12px;max-height:400px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
+.channel{background:#222938;border-radius:12px;padding:12px;cursor:pointer;min-width:0}
+.channel img{width:48px;height:48px;object-fit:contain}
+.channel p{font-size:14px;overflow-wrap:anywhere}
+.muted{color:#9ca8ba;font-size:13px}
+.active{outline:2px solid #8585ff}
 </style>
 </head>
 <body>
-
 <header>
-<div class="brand">📺 MYIPTV</div>
-<div class="muted">Your personal web player</div>
+ <div class="logo">📺 MYIPTV</div>
+ <div class="muted">YOUR PERSONAL TV PLAYER</div>
 </header>
 
 <main>
-<div class="panel">
-<h2>Live Player</h2>
-<p class="muted">Enter a stream URL you are authorized to use.</p>
+<section class="panel">
+ <h2>Import Playlist</h2>
+ <input id="playlistUrl" placeholder="Paste M3U playlist URL">
+ <div class="actions">
+  <button onclick="loadURL()">Load URL</button>
+  <button onclick="document.getElementById('file').click()">Upload M3U File</button>
+ </div>
+ <input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl" hidden>
+ <p id="status" class="muted">Import your own authorized playlist.</p>
+</section>
 
-<input id="url" placeholder="Enter stream URL">
+<section class="panel">
+ <h3>Now Playing</h3>
+ <video id="player" controls playsinline></video>
+ <p id="playing" class="muted">No channel selected</p>
+</section>
 
-<button onclick="play()">▶ Play</button>
-<button onclick="stop()" style="background:#343b4b">■ Stop</button>
-
-<video id="player" controls playsinline></video>
-<p id="status" class="muted"></p>
-</div>
-
-<div class="panel">
-<h3>MYIPTV</h3>
-<p class="muted">Your player. Your interface.</p>
-</div>
+<section class="panel">
+ <h3>Channels</h3>
+ <input id="search" placeholder="Search channels..." oninput="render()">
+ <select id="category" onchange="render()">
+  <option value="all">All Categories</option>
+ </select>
+ <div class="actions" style="margin:12px 0">
+  <button onclick="showFavorites=false;render()">All Channels</button>
+  <button onclick="showFavorites=true;render()">★ Favourites</button>
+ </div>
+ <div id="channels" class="grid"></div>
+</section>
 </main>
 
 <script>
-const player=document.getElementById('player');
-const status=document.getElementById('status');
+let items=[];
+let showFavorites=false;
+let favorites=JSON.parse(localStorage.getItem('iptv-favs')||'[]');
+let hls=null;
+const video=document.getElementById('player');
 
-function play(){
- const url=document.getElementById('url').value.trim();
- if(!url){
-  status.textContent='Please enter a stream URL.';
-  return;
+function parseM3U(text){
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/);
+ const result=[];
+ let current=null;
+
+ for(const line of lines){
+  const s=line.trim();
+  if(s.startsWith('#EXTINF:')){
+   const name=s.split(',').pop().trim()||'Unknown Channel';
+   const attr={};
+   for(const m of s.matchAll(/([\w-]+)="([^"]*)"/g)){
+    attr[m[1]]=m[2];
+   }
+   current={
+    name,
+    logo:attr['tvg-logo']||'',
+    group:attr['group-title']||'Other',
+    url:''
+   };
+  }else if(s && !s.startsWith('#') && current){
+   current.url=s;
+   result.push(current);
+   current=null;
+  }
  }
- player.src=url;
- player.play().then(()=>{
-  status.textContent='Playing';
- }).catch(()=>{
-  status.textContent='Playback unavailable or format unsupported.';
- });
+ return result;
 }
-function stop(){
- player.pause();
- player.removeAttribute('src');
- player.load();
- status.textContent='Stopped';
+
+function loadText(text){
+ items=parseM3U(text);
+ showFavorites=false;
+ const cats=[...new Set(items.map(x=>x.group))];
+ document.getElementById('category').innerHTML=
+ '<option value="all">All Categories</option>'+
+ cats.map(c=>'<option></option>').join('');
+ const select=document.getElementById('category');
+ cats.forEach(c=>{
+  const o=document.createElement('option');
+  o.value=c;o.textContent=c;select.appendChild(o);
+ });
+ document.getElementById('status').textContent=
+ items.length+' channels loaded';
+ render();
+}
+
+async function loadURL(){
+ const url=document.getElementById('playlistUrl').value.trim();
+ if(!url)return alert('Enter a playlist URL');
+ try{
+  document.getElementById('status').textContent='Loading...';
+  const response=await fetch(url);
+  if(!response.ok)throw Error('HTTP '+response.status);
+  loadText(await response.text());
+ }catch(e){
+  document.getElementById('status').textContent=
+  'Could not load URL. The server may block browser access (CORS). Try a local M3U file.';
+ }
+}
+
+document.getElementById('file').addEventListener('change',async e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+ loadText(await file.text());
+ e.target.value='';
+});
+
+function render(){
+ const q=document.getElementById('search').value.toLowerCase();
+ const cat=document.getElementById('category').value;
+ const filtered=items.filter(x=>
+  x.name.toLowerCase().includes(q)&&
+  (cat==='all'||x.group===cat)&&
+  (!showFavorites||favorites.includes(x.url))
+ );
+ const box=document.getElementById('channels');
+ box.innerHTML='';
+ filtered.forEach(x=>{
+  const card=document.createElement('div');
+  card.className='channel';
+  const img=document.createElement('img');
+  img.src=x.logo||'';
+  img.alt='';
+  img.onerror=()=>img.style.display='none';
+  const title=document.createElement('p');
+  title.textContent=x.name;
+  const group=document.createElement('small');
+  group.className='muted';
+  group.textContent=x.group;
+  const fav=document.createElement('button');
+  fav.textContent=favorites.includes(x.url)?'★':'☆';
+  fav.onclick=e=>{
+   e.stopPropagation();
+   favorites=favorites.includes(x.url)?
+    favorites.filter(u=>u!==x.url):[...favorites,x.url];
+   localStorage.setItem('iptv-favs',JSON.stringify(favorites));
+   render();
+  };
+  card.append(img,title,group,fav);
+  card.onclick=()=>play(x);
+  box.appendChild(card);
+ });
+ if(!filtered.length)box.textContent='No channels found. Import a playlist first.';
+}
+
+function play(x){
+ if(hls){hls.destroy();hls=null;}
+ video.pause();
+ video.removeAttribute('src');
+ video.load();
+ document.getElementById('playing').textContent=x.name;
+ if(x.url.includes('.m3u8')&&Hls.isSupported()){
+  hls=new Hls();
+  hls.loadSource(x.url);
+  hls.attachMedia(video);
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+ }else{
+  video.src=x.url;
+  video.play().catch(()=>{});
+ }
 }
 </script>
-
 </body>
-  </html>
+</html>
