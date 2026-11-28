@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MYIPTV</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b0e14;color:#f5f5f5;
+ font-family:Arial,sans-serif
+}
+header{
+ padding:20px;background:#151a24;
+ border-bottom:1px solid #252b38
+}
+.brand{font-size:24px;font-weight:bold;color:#7c83ff}
+main{padding:18px;max-width:850px;margin:auto}
+.panel{
+ background:#151a24;border:1px solid #252b38;
+ border-radius:16px;padding:20px;margin-top:18px
+}
+input,button{
+ width:100%;padding:14px;border-radius:10px;
+ margin-top:12px;font-size:16px
+}
+input{
+ background:#0b0e14;color:white;border:1px solid #333b4b
+}
+button{
+ border:0;background:#7167ff;color:white;
+ font-weight:bold
+}
+video{
+ width:100%;background:black;border-radius:12px;
+ margin-top:18px;min-height:200px
+}
+.muted{color:#9ba4b5}
+</style>
+</head>
+<body>
+
+<header>
+<div class="brand">📺 MYIPTV</div>
+<div class="muted">Your personal web player</div>
+</header>
+
+<main>
+<div class="panel">
+<h2>Live Player</h2>
+<p class="muted">Enter a stream URL you are authorized to use.</p>
+
+<input id="url" placeholder="Enter stream URL">
+
+<button onclick="play()">▶ Play</button>
+<button onclick="stop()" style="background:#343b4b">■ Stop</button>
+
+<video id="player" controls playsinline></video>
+<p id="status" class="muted"></p>
+</div>
+
+<div class="panel">
+<h3>MYIPTV</h3>
+<p class="muted">Your player. Your interface.</p>
+</div>
+</main>
+
+<script>
+const player=document.getElementById('player');
+const status=document.getElementById('status');
+
+function play(){
+ const url=document.getElementById('url').value.trim();
+ if(!url){
+  status.textContent='Please enter a stream URL.';
+  return;
+ }
+ player.src=url;
+ player.play().then(()=>{
+  status.textContent='Playing';
+ }).catch(()=>{
+  status.textContent='Playback unavailable or format unsupported.';
+ });
+}
+function stop(){
+ player.pause();
+ player.removeAttribute('src');
+ player.load();
+ status.textContent='Stopped';
+}
+</script>
+
+</body>
+  </html>
